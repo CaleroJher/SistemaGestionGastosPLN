@@ -2,6 +2,8 @@ import re
 
 from spacy.matcher import Matcher
 from procesador_pln import modelo
+from procesador_pln import validar_signo_monto
+from procesador_pln import validar_montos_extraidos
 
 
 buscador_ingresos = Matcher(modelo.vocab)
@@ -15,6 +17,8 @@ buscador_ingresos.add("INGRESO", [patron_ingreso])
 
 
 def extraer_ingreso(documento):
+    validar_signo_monto(documento)
+
     coincidencias = buscador_ingresos(documento)
 
     if len(coincidencias) == 0:
@@ -27,15 +31,15 @@ def extraer_ingreso(documento):
             "Ingresa solamente un ingreso por mensaje."
         )
 
-    identificador, inicio, fin = coincidencias[0]
+    _, inicio, fin = coincidencias[0]
 
     fragmento = documento[inicio:fin]
 
-    if inicio > 0:
-        if documento[inicio - 1].text in ["-", "−"]:
-            raise ValueError(
-                "El monto debe ser mayor a cero."
-            )
+    validar_montos_extraidos(
+        documento,
+        [inicio],
+        "Ingresa solamente un ingreso por mensaje."
+    )
 
     monto = float(fragmento[0].text.replace(",", "."))
 

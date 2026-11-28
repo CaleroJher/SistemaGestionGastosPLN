@@ -34,9 +34,10 @@ nombres_intenciones = {
     "registrar_gasto": "Registrar gasto",
     "registrar_ingreso": "Registrar ingreso",
     "consultar_informacion": "Consultar información",
-    "establecer_presupuesto": "Establecer presupuesto",
+    "fuera_alcance": "Operación no disponible",
     "simular_gastos": "Simular gastos futuros",
     "gasto_planificado": "Movimiento planificado",
+    "ingreso_planificado": "Movimiento planificado",
     "negacion": "Negación",
     "desconocida": "Intención desconocida"
 }
@@ -92,12 +93,6 @@ def preparar_movimientos(documento, intencion):
         movimientos = [ingreso]
 
     for movimiento in movimientos:
-
-        if movimiento["Monto"] <= 0:
-
-            raise ValueError(
-                "El monto debe ser mayor a cero."
-            )
 
         movimiento["Fecha"] = fecha.strftime(
             "%d/%m/%Y"
@@ -483,6 +478,16 @@ def mostrar_simulacion(gastos):
         )
 
 
+def mostrar_analisis_linguistico(analisis):
+
+    with st.expander("Ver análisis lingüístico"):
+
+        st.dataframe(
+            pd.DataFrame(analisis),
+            hide_index=True
+        )
+
+
 def mostrar_asistente():
 
     st.title("Asistente de lenguaje natural")
@@ -542,6 +547,10 @@ def mostrar_asistente():
                         )
 
                         resultado["Consulta"] = consulta
+
+                    else:
+
+                        resultado["Intencion"] = "desconocida"
 
                 except ValueError as error:
 
@@ -620,11 +629,11 @@ def mostrar_asistente():
                 resultado["Consulta"]
             )
 
-        elif intencion == "establecer_presupuesto":
+        elif intencion == "fuera_alcance":
 
-            st.info(
-                "La gestión de presupuestos se considera "
-                "una propuesta de implementación futura."
+            st.warning(
+                "Esta operación no está disponible. "
+                "No se registrará ningún movimiento."
             )
 
         elif intencion == "simular_gastos":
@@ -633,7 +642,7 @@ def mostrar_asistente():
                 resultado["Simulacion"]
             )
 
-        elif intencion == "gasto_planificado":
+        elif intencion in ["gasto_planificado", "ingreso_planificado"]:
 
             st.info(
                 "Se identificó un posible movimiento futuro. "
@@ -653,16 +662,7 @@ def mostrar_asistente():
                 "No se pudo reconocer una intención válida."
             )
 
-        with st.expander("Ver análisis lingüístico"):
-
-            tabla_analisis = pd.DataFrame(
-                resultado["Analisis"]
-            )
-
-            st.dataframe(
-                tabla_analisis,
-                hide_index=True
-            )
+        mostrar_analisis_linguistico(resultado["Analisis"])
 
 
 def mostrar_movimientos():
@@ -759,7 +759,10 @@ def mostrar_simulaciones():
 
             if intencion in [
                 "negacion",
-                "registrar_ingreso"
+                "registrar_ingreso",
+                "ingreso_planificado",
+                "fuera_alcance",
+                "consultar_informacion"
             ]:
 
                 st.warning(
@@ -774,16 +777,7 @@ def mostrar_simulaciones():
 
                 mostrar_simulacion(gastos)
 
-                with st.expander("Ver análisis lingüístico"):
-
-                    tabla_analisis = pd.DataFrame(
-                        analizar_texto(documento)
-                    )
-
-                    st.dataframe(
-                        tabla_analisis,
-                        hide_index=True
-                    )
+                mostrar_analisis_linguistico(analizar_texto(documento))
 
             except ValueError as error:
 
@@ -926,7 +920,7 @@ def mostrar_estadisticas():
 
             st.altair_chart(
                 grafico_barras,
-                use_container_width=True
+                width="stretch"
             )
 
         with columna_circular:
@@ -954,7 +948,7 @@ def mostrar_estadisticas():
 
             st.altair_chart(
                 grafico_circular,
-                use_container_width=True
+                width="stretch"
             )
 
         st.divider()
@@ -983,7 +977,6 @@ opcion = st.sidebar.radio(
         "Inicio",
         "Asistente",
         "Movimientos",
-        "Presupuestos",
         "Simulaciones",
         "Estadísticas"
     ]
@@ -1009,19 +1002,3 @@ elif opcion == "Simulaciones":
 elif opcion == "Estadísticas":
 
     mostrar_estadisticas()
-
-elif opcion == "Presupuestos":
-
-    st.title("Presupuestos")
-
-    st.info(
-        "Propuesta de implementación futura."
-    )
-
-else:
-
-    st.title(opcion)
-
-    st.info(
-        "Esta sección está pendiente de implementación."
-    )

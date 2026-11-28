@@ -91,7 +91,7 @@ def extraer_fecha(documento):
     if fecha_identificada > fecha_actual:
 
         raise ValueError(
-            "No puedes registrar un gasto realizado "
+            "No puedes registrar un movimiento realizado "
             "con una fecha futura."
         )
 
