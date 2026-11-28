@@ -4,9 +4,11 @@ import pandas as pd
 from procesador_pln import procesar_texto
 from procesador_pln import analizar_texto
 from procesador_pln import extraer_gastos
+from base_datos import obtener_categorias
+
 
 st.set_page_config(
-    page_title="Gestion inteligente de gastos",
+    page_title="Gestión inteligente de gastos",
     page_icon="💰",
     layout="wide"
 )
@@ -40,6 +42,28 @@ if opcion == "Inicio":
         "Registra tus gastos, consulta tus movimientos, "
         "establece presupuestos y simula gastos futuros."
     )
+
+    st.subheader("Conexión con la base de datos")
+
+    if st.button("Verificar conexión"):
+
+        try:
+            categorias = obtener_categorias()
+
+            st.success("Conexión con PostgreSQL exitosa.")
+
+            tabla_categorias = pd.DataFrame(
+                categorias,
+                columns=["Identificador", "Nombre", "Descripción"]
+            )
+
+            st.dataframe(
+                tabla_categorias,
+                hide_index=True
+            )
+
+        except Exception:
+            st.error("No se pudo conectar con la base de datos.")
 
 elif opcion == "Asistente":
 
