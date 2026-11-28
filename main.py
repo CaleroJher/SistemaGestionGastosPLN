@@ -846,16 +846,87 @@ def mostrar_estadisticas():
 
         st.subheader("Distribución de gastos")
 
+        orden_categorias = tabla_gastos["Categoría"].tolist()
+
+        escala_colores = alt.Scale(
+            domain=orden_categorias,
+            scheme="tableau10"
+        )
+
+        informacion_grafico = [
+            alt.Tooltip(
+                "Categoría:N",
+                title="Categoría"
+            ),
+            alt.Tooltip(
+                "Monto:Q",
+                title="Monto (Bs)",
+                format=".2f"
+            ),
+            alt.Tooltip(
+                "Porcentaje:Q",
+                title="Porcentaje (%)",
+                format=".2f"
+            )
+        ]
+
         columna_barras, columna_circular = st.columns(2)
 
         with columna_barras:
 
             st.write("Gastos por categoría")
 
-            st.bar_chart(
-                tabla_gastos,
-                x="Categoría",
-                y="Monto"
+            monto_maximo = tabla_gastos["Monto"].max()
+
+            grafico_base = alt.Chart(tabla_gastos).encode(
+                x=alt.X(
+                    "Categoría:N",
+                    title="Categoría",
+                    sort=orden_categorias,
+                    axis=alt.Axis(labelAngle=0)
+                ),
+                y=alt.Y(
+                    "Monto:Q",
+                    title="Monto (Bs)",
+                    scale=alt.Scale(
+                        zero=True,
+                        domain=[0, float(monto_maximo) * 1.15]
+                    )
+                )
+            )
+
+            barras = grafico_base.mark_bar().encode(
+                color=alt.Color(
+                    "Categoría:N",
+                    scale=escala_colores,
+                    legend=None
+                ),
+                tooltip=informacion_grafico
+            )
+
+            etiquetas = grafico_base.mark_text(
+                dy=-10,
+                fontSize=14,
+                fontWeight="bold",
+                color="#FFFFFF",
+                stroke="#202020",
+                strokeWidth=0.8
+            ).encode(
+                text=alt.Text(
+                    "Monto:Q",
+                    format=".2f"
+                )
+            )
+
+            grafico_barras = (
+                barras + etiquetas
+            ).properties(
+                height=300
+            )
+
+            st.altair_chart(
+                grafico_barras,
+                use_container_width=True
             )
 
         with columna_circular:
@@ -865,16 +936,26 @@ def mostrar_estadisticas():
             grafico_circular = alt.Chart(
                 tabla_gastos
             ).mark_arc().encode(
-                theta="Monto:Q",
-                color="Categoría:N",
-                tooltip=[
-                    "Categoría",
-                    "Monto",
-                    "Porcentaje"
-                ]
+                theta=alt.Theta("Monto:Q"),
+                color=alt.Color(
+                    "Categoría:N",
+                    scale=escala_colores,
+                    sort=orden_categorias,
+                    title="Categoría"
+                ),
+                order=alt.Order(
+                    "Monto:Q",
+                    sort="descending"
+                ),
+                tooltip=informacion_grafico
+            ).properties(
+                height=300
             )
 
-            st.altair_chart(grafico_circular)
+            st.altair_chart(
+                grafico_circular,
+                use_container_width=True
+            )
 
         st.divider()
 
