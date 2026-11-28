@@ -5,15 +5,21 @@ from procesador_pln import procesar_texto
 from procesador_pln import analizar_texto
 from procesador_pln import extraer_gastos
 from procesador_pln import reconocer_intencion
+
 from clasificador_gastos import clasificar_gastos
 from extractor_fechas import extraer_fecha
 from extractor_ingresos import extraer_ingreso
+
 from base_datos import obtener_categorias
 from base_datos import guardar_movimientos
 from base_datos import obtener_movimientos
+
 from consultas_pln import interpretar_consulta
 from consultas_datos import obtener_resumen_financiero
 from consultas_datos import obtener_total_movimientos
+
+from simulador_gastos import preparar_simulacion
+from simulador_gastos import calcular_simulacion
 
 
 st.set_page_config(
@@ -54,6 +60,7 @@ if "aviso_registro" not in st.session_state:
 
 
 def limpiar_resultado():
+
     st.session_state.resultado_mensaje = None
     st.session_state.aviso_registro = ""
 
@@ -141,8 +148,8 @@ def mostrar_inicio():
     st.subheader("Bienvenido")
 
     st.write(
-        "Registra tus ingresos y gastos, consulta tus movimientos, "
-        "establece presupuestos y simula gastos futuros."
+        "Registra tus ingresos y gastos, consulta tus "
+        "movimientos y simula gastos futuros."
     )
 
     st.divider()
@@ -211,9 +218,7 @@ def mostrar_confirmacion(movimientos, tipo_movimiento):
 
     for movimiento in movimientos:
 
-        total_movimientos = (
-            total_movimientos + movimiento["Monto"]
-        )
+        total_movimientos += movimiento["Monto"]
 
     st.metric(
         "Monto total identificado",
@@ -295,16 +300,16 @@ def mostrar_consulta(consulta):
 
             st.subheader("Saldo disponible")
 
-            mostrar_ingresos, mostrar_gastos = st.columns(2)
+            columna_ingresos, columna_gastos = st.columns(2)
 
-            with mostrar_ingresos:
+            with columna_ingresos:
 
                 st.metric(
                     "Total de ingresos",
                     f"Bs {resumen['Ingresos']:.2f}"
                 )
 
-            with mostrar_gastos:
+            with columna_gastos:
 
                 st.metric(
                     "Total de gastos",
@@ -324,13 +329,9 @@ def mostrar_consulta(consulta):
             return
 
         tipo_movimiento = consulta["Tipo"]
-
         categoria = consulta["Categoría"]
-
         periodo = consulta["Periodo"]
-
         fecha_inicio = consulta["Fecha_inicio"]
-
         fecha_fin = consulta["Fecha_fin"]
 
         total = obtener_total_movimientos(
@@ -411,6 +412,75 @@ def mostrar_consulta(consulta):
         )
 
 
+def mostrar_simulacion(gastos):
+
+    try:
+
+        resultado = calcular_simulacion(gastos)
+
+        st.subheader("Gastos simulados")
+
+        tabla_gastos = pd.DataFrame(gastos)
+
+        st.dataframe(
+            tabla_gastos,
+            hide_index=True
+        )
+
+        st.subheader("Resultado de la simulación")
+
+        columna_actual, columna_gasto, columna_resultante = st.columns(3)
+
+        with columna_actual:
+
+            st.metric(
+                "Saldo actual",
+                f"Bs {resultado['Saldo_actual']:.2f}"
+            )
+
+        with columna_gasto:
+
+            st.metric(
+                "Gasto simulado",
+                f"Bs {resultado['Total_gastos']:.2f}"
+            )
+
+        with columna_resultante:
+
+            st.metric(
+                "Saldo resultante",
+                f"Bs {resultado['Saldo_resultante']:.2f}"
+            )
+
+        if resultado["Saldo_suficiente"]:
+
+            st.success(
+                "El saldo disponible es suficiente "
+                "para realizar este gasto."
+            )
+
+        else:
+
+            monto_faltante = abs(
+                resultado["Saldo_resultante"]
+            )
+
+            st.warning(
+                f"El saldo es insuficiente. "
+                f"Te faltarían Bs {monto_faltante:.2f}."
+            )
+
+        st.info(
+            "Esta simulación no modifica la base de datos."
+        )
+
+    except Exception:
+
+        st.error(
+            "No se pudo realizar la simulación."
+        )
+
+
 def mostrar_asistente():
 
     st.title("Asistente de lenguaje natural")
@@ -447,6 +517,7 @@ def mostrar_asistente():
                 "Intencion": intencion,
                 "Movimientos": [],
                 "Consulta": None,
+                "Simulacion": [],
                 "Analisis": analizar_texto(documento),
                 "Error": ""
             }
@@ -488,6 +559,20 @@ def mostrar_asistente():
                     )
 
                     resultado["Movimientos"] = movimientos
+
+                except ValueError as error:
+
+                    resultado["Error"] = str(error)
+
+            elif intencion == "simular_gastos":
+
+                try:
+
+                    gastos = preparar_simulacion(
+                        documento
+                    )
+
+                    resultado["Simulacion"] = gastos
 
                 except ValueError as error:
 
@@ -536,15 +621,14 @@ def mostrar_asistente():
         elif intencion == "establecer_presupuesto":
 
             st.info(
-                "El usuario desea establecer un presupuesto. "
-                "El módulo de presupuestos aún está pendiente."
+                "La gestión de presupuestos se considera "
+                "una propuesta de implementación futura."
             )
 
         elif intencion == "simular_gastos":
 
-            st.info(
-                "Se identificó una situación hipotética. "
-                "El módulo de simulaciones aún está pendiente."
+            mostrar_simulacion(
+                resultado["Simulacion"]
             )
 
         elif intencion == "gasto_planificado":
@@ -642,6 +726,68 @@ def mostrar_movimientos():
         )
 
 
+def mostrar_simulaciones():
+
+    st.title("Simulación de gastos futuros")
+
+    st.write(
+        "Simula posibles gastos para conocer cómo "
+        "afectarían a tu saldo disponible."
+    )
+
+    texto = st.text_area(
+        "Describe los gastos que deseas simular",
+        placeholder="200bs en zapatos y 50bs en comida",
+        key="texto_simulacion"
+    )
+
+    if st.button("Realizar simulación"):
+
+        if texto.strip() == "":
+
+            st.warning(
+                "Debes ingresar los gastos que deseas simular."
+            )
+
+        else:
+
+            documento = procesar_texto(texto)
+
+            intencion = reconocer_intencion(documento)
+
+            if intencion in [
+                "negacion",
+                "registrar_ingreso"
+            ]:
+
+                st.warning(
+                    "Ingresa solamente gastos hipotéticos."
+                )
+
+                return
+
+            try:
+
+                gastos = preparar_simulacion(documento)
+
+                mostrar_simulacion(gastos)
+
+                with st.expander("Ver análisis lingüístico"):
+
+                    tabla_analisis = pd.DataFrame(
+                        analizar_texto(documento)
+                    )
+
+                    st.dataframe(
+                        tabla_analisis,
+                        hide_index=True
+                    )
+
+            except ValueError as error:
+
+                st.warning(str(error))
+
+
 st.sidebar.title("Menú principal")
 
 opcion = st.sidebar.radio(
@@ -668,6 +814,18 @@ elif opcion == "Asistente":
 elif opcion == "Movimientos":
 
     mostrar_movimientos()
+
+elif opcion == "Simulaciones":
+
+    mostrar_simulaciones()
+
+elif opcion == "Presupuestos":
+
+    st.title("Presupuestos")
+
+    st.info(
+        "Propuesta de implementación futura."
+    )
 
 else:
 
