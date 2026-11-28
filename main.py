@@ -11,6 +11,9 @@ from extractor_ingresos import extraer_ingreso
 from base_datos import obtener_categorias
 from base_datos import guardar_movimientos
 from base_datos import obtener_movimientos
+from consultas_pln import interpretar_consulta
+from consultas_datos import obtener_resumen_financiero
+from consultas_datos import obtener_total_movimientos
 
 
 st.set_page_config(
@@ -56,6 +59,7 @@ def limpiar_resultado():
 
 
 def preparar_movimientos(documento, intencion):
+
     fecha = extraer_fecha(documento)
 
     tipo_movimiento = tipos_movimientos[intencion]
@@ -65,6 +69,7 @@ def preparar_movimientos(documento, intencion):
         gastos = extraer_gastos(documento)
 
         if len(gastos) == 0:
+
             raise ValueError(
                 "No se encontraron montos y conceptos."
             )
@@ -80,6 +85,7 @@ def preparar_movimientos(documento, intencion):
     for movimiento in movimientos:
 
         if movimiento["Monto"] <= 0:
+
             raise ValueError(
                 "El monto debe ser mayor a cero."
             )
@@ -91,7 +97,40 @@ def preparar_movimientos(documento, intencion):
     return movimientos
 
 
+def mostrar_resumen_financiero():
+
+    resumen = obtener_resumen_financiero()
+
+    columna_ingresos, columna_gastos, columna_saldo = st.columns(3)
+
+    with columna_ingresos:
+
+        st.metric(
+            "Total de ingresos",
+            f"Bs {resumen['Ingresos']:.2f}"
+        )
+
+    with columna_gastos:
+
+        st.metric(
+            "Total de gastos",
+            f"Bs {resumen['Gastos']:.2f}"
+        )
+
+    with columna_saldo:
+
+        st.metric(
+            "Saldo disponible",
+            f"Bs {resumen['Saldo']:.2f}"
+        )
+
+    st.write(
+        f"Movimientos registrados: {resumen['Cantidad']}"
+    )
+
+
 def mostrar_inicio():
+
     st.title("Gestión inteligente de gastos")
 
     st.write(
@@ -106,38 +145,57 @@ def mostrar_inicio():
         "establece presupuestos y simula gastos futuros."
     )
 
-    st.subheader("Conexión con la base de datos")
+    st.divider()
 
-    if st.button("Verificar conexión"):
+    st.subheader("Resumen financiero")
 
-        try:
+    try:
 
-            categorias = obtener_categorias()
+        mostrar_resumen_financiero()
 
-            st.success("Conexión con PostgreSQL exitosa.")
+    except Exception:
 
-            tabla_categorias = pd.DataFrame(
-                categorias,
-                columns=[
-                    "Identificador",
-                    "Nombre",
-                    "Descripción"
-                ]
-            )
+        st.error(
+            "No se pudo recuperar el resumen financiero."
+        )
 
-            st.dataframe(
-                tabla_categorias,
-                hide_index=True
-            )
+    st.divider()
 
-        except Exception:
+    with st.expander("Conexión con la base de datos"):
 
-            st.error(
-                "No se pudo conectar con la base de datos."
-            )
+        if st.button("Verificar conexión"):
+
+            try:
+
+                categorias = obtener_categorias()
+
+                st.success(
+                    "Conexión con PostgreSQL exitosa."
+                )
+
+                tabla_categorias = pd.DataFrame(
+                    categorias,
+                    columns=[
+                        "Identificador",
+                        "Nombre",
+                        "Descripción"
+                    ]
+                )
+
+                st.dataframe(
+                    tabla_categorias,
+                    hide_index=True
+                )
+
+            except Exception:
+
+                st.error(
+                    "No se pudo conectar con la base de datos."
+                )
 
 
 def mostrar_confirmacion(movimientos, tipo_movimiento):
+
     st.success(
         "Posibles movimientos identificados."
     )
@@ -219,7 +277,142 @@ def mostrar_confirmacion(movimientos, tipo_movimiento):
         st.rerun()
 
 
+def mostrar_consulta(consulta):
+
+    if consulta is None:
+
+        st.warning(
+            "No se pudo interpretar la consulta solicitada."
+        )
+
+        return
+
+    try:
+
+        if consulta["Tipo"] == "saldo":
+
+            resumen = obtener_resumen_financiero()
+
+            st.subheader("Saldo disponible")
+
+            mostrar_ingresos, mostrar_gastos = st.columns(2)
+
+            with mostrar_ingresos:
+
+                st.metric(
+                    "Total de ingresos",
+                    f"Bs {resumen['Ingresos']:.2f}"
+                )
+
+            with mostrar_gastos:
+
+                st.metric(
+                    "Total de gastos",
+                    f"Bs {resumen['Gastos']:.2f}"
+                )
+
+            st.metric(
+                "Saldo disponible",
+                f"Bs {resumen['Saldo']:.2f}"
+            )
+
+            st.write(
+                f"Tu saldo disponible es de "
+                f"Bs {resumen['Saldo']:.2f}."
+            )
+
+            return
+
+        tipo_movimiento = consulta["Tipo"]
+
+        categoria = consulta["Categoría"]
+
+        periodo = consulta["Periodo"]
+
+        fecha_inicio = consulta["Fecha_inicio"]
+
+        fecha_fin = consulta["Fecha_fin"]
+
+        total = obtener_total_movimientos(
+            tipo_movimiento,
+            categoria,
+            fecha_inicio,
+            fecha_fin
+        )
+
+        if categoria is None:
+
+            nombre_categoria = "Todas las categorías"
+
+        else:
+
+            nombre_categoria = categoria
+
+        filtros_consulta = [
+            {
+                "Información": "Tipo de movimiento",
+                "Resultado": nombres_movimientos[tipo_movimiento]
+            },
+            {
+                "Información": "Categoría",
+                "Resultado": nombre_categoria
+            },
+            {
+                "Información": "Periodo",
+                "Resultado": periodo
+            }
+        ]
+
+        st.table(
+            pd.DataFrame(filtros_consulta).set_index(
+                "Información"
+            )
+        )
+
+        st.subheader("Resultado de la consulta")
+
+        st.metric(
+            "Monto total",
+            f"Bs {total:.2f}"
+        )
+
+        if periodo == "Todo el historial":
+
+            texto_periodo = "En todo el historial"
+
+        else:
+
+            texto_periodo = periodo
+
+        if tipo_movimiento == "gasto":
+
+            mensaje = (
+                f"{texto_periodo} gastaste "
+                f"Bs {total:.2f}"
+            )
+
+            if categoria is not None:
+
+                mensaje += f" en {categoria}"
+
+        else:
+
+            mensaje = (
+                f"{texto_periodo} recibiste "
+                f"Bs {total:.2f}"
+            )
+
+        st.write(mensaje + ".")
+
+    except Exception:
+
+        st.error(
+            "No se pudo recuperar la información solicitada."
+        )
+
+
 def mostrar_asistente():
+
     st.title("Asistente de lenguaje natural")
 
     texto = st.text_area(
@@ -246,17 +439,46 @@ def mostrar_asistente():
             intencion = reconocer_intencion(documento)
 
             if intencion not in nombres_intenciones:
+
                 intencion = "desconocida"
 
             resultado = {
                 "Texto": texto,
                 "Intencion": intencion,
                 "Movimientos": [],
+                "Consulta": None,
                 "Analisis": analizar_texto(documento),
                 "Error": ""
             }
 
-            if intencion in tipos_movimientos:
+            if intencion in [
+                "consultar_informacion",
+                "desconocida"
+            ]:
+
+                try:
+
+                    consulta = interpretar_consulta(
+                        documento
+                    )
+
+                    if consulta is not None:
+
+                        resultado["Intencion"] = (
+                            "consultar_informacion"
+                        )
+
+                        resultado["Consulta"] = consulta
+
+                except ValueError as error:
+
+                    resultado["Intencion"] = (
+                        "consultar_informacion"
+                    )
+
+                    resultado["Error"] = str(error)
+
+            elif intencion in tipos_movimientos:
 
                 try:
 
@@ -292,26 +514,23 @@ def mostrar_asistente():
             nombres_intenciones[intencion]
         )
 
-        if intencion in tipos_movimientos:
+        if resultado["Error"] != "":
 
-            if resultado["Error"] != "":
+            st.warning(resultado["Error"])
 
-                st.warning(resultado["Error"])
+        elif intencion in tipos_movimientos:
 
-            else:
+            tipo_movimiento = tipos_movimientos[intencion]
 
-                tipo_movimiento = tipos_movimientos[intencion]
-
-                mostrar_confirmacion(
-                    resultado["Movimientos"],
-                    tipo_movimiento
-                )
+            mostrar_confirmacion(
+                resultado["Movimientos"],
+                tipo_movimiento
+            )
 
         elif intencion == "consultar_informacion":
 
-            st.info(
-                "El usuario desea consultar información financiera. "
-                "El módulo de consultas aún está pendiente."
+            mostrar_consulta(
+                resultado["Consulta"]
             )
 
         elif intencion == "establecer_presupuesto":
@@ -361,6 +580,7 @@ def mostrar_asistente():
 
 
 def mostrar_movimientos():
+
     st.title("Historial de movimientos")
 
     st.write(
