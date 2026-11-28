@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+import altair as alt
 
 from procesador_pln import procesar_texto
 from procesador_pln import analizar_texto
@@ -17,6 +18,7 @@ from base_datos import obtener_movimientos
 from consultas_pln import interpretar_consulta
 from consultas_datos import obtener_resumen_financiero
 from consultas_datos import obtener_total_movimientos
+from consultas_datos import obtener_gastos_por_categoria
 
 from simulador_gastos import preparar_simulacion
 from simulador_gastos import calcular_simulacion
@@ -788,6 +790,110 @@ def mostrar_simulaciones():
                 st.warning(str(error))
 
 
+def mostrar_estadisticas():
+
+    st.title("Estadísticas financieras")
+
+    st.write(
+        "Consulta la distribución de tus gastos "
+        "y el estado de tus finanzas."
+    )
+
+    try:
+
+        st.subheader("Resumen financiero")
+
+        mostrar_resumen_financiero()
+
+        st.divider()
+
+        gastos = obtener_gastos_por_categoria()
+
+        if len(gastos) == 0:
+
+            st.info(
+                "Todavía no existen gastos registrados."
+            )
+
+            return
+
+        tabla_gastos = pd.DataFrame(gastos)
+
+        total_gastos = tabla_gastos["Monto"].sum()
+
+        tabla_gastos["Porcentaje"] = (
+            tabla_gastos["Monto"] / total_gastos * 100
+        ).round(2)
+
+        st.subheader("Gastos por categoría")
+
+        st.dataframe(
+            tabla_gastos,
+            hide_index=True,
+            column_config={
+                "Monto": st.column_config.NumberColumn(
+                    "Monto (Bs)",
+                    format="%.2f"
+                ),
+                "Porcentaje": st.column_config.NumberColumn(
+                    "Porcentaje (%)",
+                    format="%.2f"
+                )
+            }
+        )
+
+        st.divider()
+
+        st.subheader("Distribución de gastos")
+
+        columna_barras, columna_circular = st.columns(2)
+
+        with columna_barras:
+
+            st.write("Gastos por categoría")
+
+            st.bar_chart(
+                tabla_gastos,
+                x="Categoría",
+                y="Monto"
+            )
+
+        with columna_circular:
+
+            st.write("Distribución porcentual")
+
+            grafico_circular = alt.Chart(
+                tabla_gastos
+            ).mark_arc().encode(
+                theta="Monto:Q",
+                color="Categoría:N",
+                tooltip=[
+                    "Categoría",
+                    "Monto",
+                    "Porcentaje"
+                ]
+            )
+
+            st.altair_chart(grafico_circular)
+
+        st.divider()
+
+        st.subheader("Categoría con mayor gasto")
+
+        mayor_gasto = gastos[0]
+
+        st.metric(
+            mayor_gasto["Categoría"],
+            f"Bs {mayor_gasto['Monto']:.2f}"
+        )
+
+    except Exception:
+
+        st.error(
+            "No se pudieron recuperar las estadísticas financieras."
+        )
+
+
 st.sidebar.title("Menú principal")
 
 opcion = st.sidebar.radio(
@@ -818,6 +924,10 @@ elif opcion == "Movimientos":
 elif opcion == "Simulaciones":
 
     mostrar_simulaciones()
+
+elif opcion == "Estadísticas":
+
+    mostrar_estadisticas()
 
 elif opcion == "Presupuestos":
 

@@ -91,3 +91,39 @@ def obtener_total_movimientos(
     total = resultado[0]
 
     return total
+
+
+def obtener_gastos_por_categoria():
+
+    consulta = """
+        SELECT
+            categorias.nombre,
+            SUM(movimientos.monto)
+        FROM movimientos
+        INNER JOIN categorias
+            ON movimientos.id_categoria = categorias.id_categoria
+        WHERE movimientos.tipo_movimiento = 'gasto'
+        GROUP BY categorias.nombre
+        ORDER BY SUM(movimientos.monto) DESC;
+    """
+
+    gastos = []
+
+    with obtener_conexion() as conexion:
+
+        with conexion.cursor() as cursor:
+
+            cursor.execute(consulta)
+
+            resultados = cursor.fetchall()
+
+            for nombre, monto in resultados:
+
+                gasto = {
+                    "Categoría": nombre,
+                    "Monto": float(monto)
+                }
+
+                gastos.append(gasto)
+
+    return gastos
